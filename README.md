@@ -2,6 +2,13 @@
 
 A dark navy and cyan theme for the GNOME desktop, tested on Ubuntu 24.04 LTS. It covers GTK 3 and GTK 4/libadwaita apps, the terminal, code editors, and procedurally generated wallpapers. Optional parts cover the GNOME Shell top bar, VS Code, Qt apps, Chrome and Firefox.
 
+![Dexmond Arctic Cyan HUD & Desktop Demo](assets/demo-hud.gif)
+
+### 1-Line Install (Ubuntu 24.04 / GNOME 46+)
+```bash
+git clone --depth 1 https://github.com/Dexmond-Technologies/dexmond-arctic-cyan.git && ./dexmond-arctic-cyan/install.sh
+```
+
 ![Rhythmbox with the theme](screenshots/v1.1.0/rhythmbox.png)
 
 ![Circuit wallpaper](wallpapers/dexmond-circuit-1920x1080.png)
