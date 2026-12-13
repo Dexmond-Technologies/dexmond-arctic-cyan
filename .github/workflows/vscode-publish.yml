@@ -67,7 +67,7 @@ jobs:
           fi
 
       - name: Publish to OpenVSX for Cursor & Windsurf (when OVSX_PAT is configured)
-        if: startsWith(github.ref, 'refs/tags/vscode-v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        if: (success() || failure()) && (startsWith(github.ref, 'refs/tags/vscode-v') || (github.event_name == 'workflow_dispatch' && inputs.publish))
         working-directory: vscode
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
