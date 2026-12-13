@@ -1,0 +1,94 @@
+name: Build & Publish VS Code / OpenVSX Theme (.vsix)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'vscode/**'
+      - '.github/workflows/vscode-publish.yml'
+    tags:
+      - 'vscode-v*'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: "Publish to VS Code Marketplace / OpenVSX (false = dry-run verify & package)"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  id-token: write
+
+jobs:
+  package-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+
+      - name: Set up Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+
+      - name: Validate Theme Schema, Hex Colors & WCAG 2.1 Contrast Ratios
+        working-directory: vscode
+        run: node test.mjs
+
+      - name: Package .vsix & Generate SHA-256 Digest
+        working-directory: vscode
+        run: |
+          npx -y @vscode/vsce package --no-dependencies
+          VSIX=$(ls -1 dexmond-arctic-cyan-*.vsix | head -n 1)
+          sha256sum "$VSIX" > "${VSIX}.sha256"
+          sha256sum -c "${VSIX}.sha256"
+          ls -lh "$VSIX" "${VSIX}.sha256"
+          cat "${VSIX}.sha256"
+
+      - name: Upload .vsix & SHA-256 build artifacts
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: dexmond-arctic-cyan-vsix
+          path: |
+            vscode/*.vsix
+            vscode/*.vsix.sha256
+
+      - name: Publish to VS Code Marketplace (OIDC Trusted Publishing or VSCE_PAT)
+        if: startsWith(github.ref, 'refs/tags/vscode-v') || (github.event_name == 'workflow_dispatch' && inputs.publish)
+        working-directory: vscode
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          VSIX=$(ls -1 dexmond-arctic-cyan-*.vsix | head -n 1)
+          if [ -n "$VSCE_PAT" ]; then
+            npx -y @vscode/vsce publish --packagePath "$VSIX" -p "$VSCE_PAT" --skip-duplicate
+          else
+            npx -y @vscode/vsce publish --packagePath "$VSIX" --oidc --skip-duplicate
+          fi
+
+      - name: Publish to OpenVSX for Cursor & Windsurf (when OVSX_PAT is configured)
+        if: (startsWith(github.ref, 'refs/tags/vscode-v') || (github.event_name == 'workflow_dispatch' && inputs.publish)) && env.OVSX_PAT != ''
+        working-directory: vscode
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          VSIX=$(ls -1 dexmond-arctic-cyan-*.vsix | head -n 1)
+          npx -y ovsx publish "$VSIX" -p "$OVSX_PAT" --skip-duplicate
+
+      - name: Publish GitHub Release with Verified .vsix & SHA-256 Checksum
+        if: startsWith(github.ref, 'refs/tags/vscode-v')
+        working-directory: vscode
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VSIX=$(ls -1 dexmond-arctic-cyan-*.vsix | head -n 1)
+          SHA=$(awk '{print $1}' "${VSIX}.sha256")
+          NOTES="Dexmond Arctic Cyan VS Code Theme (${TAG}) for VS Code, Cursor & Windsurf.\n\n- WCAG 2.1 contrast-verified dark navy & Arctic Cyan palette\n- SHA-256 (\`${VSIX}\`): \`${SHA}\`\n- Marketplace: https://marketplace.visualstudio.com/items?itemName=dexmond-technologies.dexmond-arctic-cyan"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$VSIX" "${VSIX}.sha256" --clobber
+          else
+            printf '%b\n' "$NOTES" | gh release create "$TAG" "$VSIX" "${VSIX}.sha256" \
+              --title "Dexmond Arctic Cyan VS Code Theme ${TAG}" \
+              --notes-file -
+          fi
